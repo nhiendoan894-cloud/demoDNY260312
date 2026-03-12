@@ -35,7 +35,9 @@ html {
   overflow:hidden;
 }
 .demo-card-img{
-  height:320px;
+  aspect-ratio: 285 / 320;
+  height: auto;
+  min-height: 200px; /* Fallback cho trình duyệt rất cũ không hiểu aspect-ratio */
   background:#ddd center bottom/cover no-repeat;
 }
 .demo-card-img--football{background-image:url('https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEj8cs_AM2sZc7-i52pT7bjFcO8U12YFbDJUwY3J-sUraXOiH1epmj-Wz1Mlw32Hi-jYnIjoHh5ztlD0R07094FRwhIBuEjBg1iUsfXqfA1of7BYaD2jdZPbV-ovMJlbgpmXHHB8Fs4D_dNcY38QPfQ8XPabMqMimon85rF5KgWF9OUP8UPmeWAyluGkV-Y/s16000/bong-da.jpg');}
@@ -128,7 +130,7 @@ html {
   .dny-demo-bottom{flex-direction:column;}
 }
 @media(max-width:575px){
-  .demo-card{width:100%;}
+  .demo-card{width:calc(50% - 8px);}
   .demo-card-title .vertical-text{display:none;}
 }
 </style>
@@ -5420,6 +5422,7 @@ return supported;
 
 
  <!--contact-box-html-->
+ <div id="footer"></div> <!-- Điểm thả link chân trang -->
  <div id="contact-box-overlay"></div>
   <div id="contact-box">
       <div class="popup">
@@ -5543,6 +5546,7 @@ return supported;
 .timeline-nav {
   position: relative;
   padding: 56px 0; /* Thu nhỏ 30% */
+  transition: opacity 0.4s ease; /* Thêm hiệu ứng mờ cho nguyên Group */
 }
 
 /* Đường thẳng dọc với hiệu ứng mờ ở 2 đầu (Gradient) */
@@ -5616,8 +5620,7 @@ return supported;
 /* ------------------------------------- */
 /* TÍNH NĂNG SCROLLSPY (ACTIVE STATE) */
 /* ------------------------------------- */
-.timeline-nav .nav-link.active .marker,
-.timeline-nav .nav-link:hover .marker {
+.timeline-nav .nav-link.active .marker {
   width: 16px; /* Thu nhỏ từ 22px */
   height: 16px; /* Thu nhỏ từ 22px */
   border-width: 2px; /* Thu nhỏ từ 3px */
@@ -5625,11 +5628,18 @@ return supported;
   background-color: #fff;
 }
 
-.timeline-nav .nav-link.active .text,
-.timeline-nav .nav-link:hover .text {
+.timeline-nav .nav-link.active .text {
   font-size: 18px; /* Thu nhỏ từ 26px */
   color: #000;
-  font-weight: 600; 
+  font-weight: 500; 
+}
+
+@media (hover: hover) {
+  .timeline-nav .nav-link:hover .text {
+    font-size: 18px;
+    color: #000;
+    font-weight: 500; 
+  }
 }
 
 
@@ -5660,16 +5670,40 @@ return supported;
   .timeline-nav .text {
     margin-left: 0;
     margin-right: 32px; /* Đẩy chữ sang trái để không đè lên vòng tròn */
+    text-shadow: 
+      -1px -1px 0 #fff,  
+       1px -1px 0 #fff,
+      -1px  1px 0 #fff,
+       1px  1px 0 #fff,
+       0 0 10px rgba(255, 255, 255, 1),
+       0 0 15px rgba(255, 255, 255, 1);
   }
   
   /* Class tự động biến mất/mờ ảo thêm vào thẻ nav khi idle */
   .sticky-sidebar.is-hidden .text {
     opacity: 0;
-    pointer-events: none;
+    text-shadow: none; /* Khử bóng khi biến mất để sạch nền */
   }
-  .sticky-sidebar.is-hidden .marker,
-  .sticky-sidebar.is-hidden::before {
+  
+  /* Gom toàn bộ Vạch dọc, Chấm tròn và Text vào thành 1 Layer duy nhất để làm mờ 25% */
+  /* Cách này sẽ không để lộ đường nét chồng lên nhau (Group Composite Opacity) */
+  .sticky-sidebar.is-hidden .timeline-nav {
     opacity: 0.3;
+  }
+  
+  /* Khắc phục lỗi nút ấn trên Safari iOS */
+  .sticky-sidebar {
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  
+  /* Tạo bệ đỡ không chạm vô hình rộng hơn để ngón tay dễ bấm trúng trên Mobile */
+  .sticky-sidebar::after {
+    content: '';
+    position: absolute;
+    top: 0; bottom: 0; right: -20px;
+    width: 60px;
+    z-index: -1;
   }
 }
 </style>
@@ -5683,6 +5717,8 @@ document.addEventListener("DOMContentLoaded", () => {
   // 1️⃣ Tính năng SPY SCROLL (Đánh dấu tự động) - [Nâng cấp]
   // ==========================================
   const targetIds = Array.from(navLinks).map(link => link.getAttribute("data-target"));
+  let previousId = null; 
+  let isNavClicking = false; // Ngăn không cho menu bật "ngẫu hứng" khi ấn menu và đang lướt tới
 
   function onScroll() {
     let currentId = null;
@@ -5706,6 +5742,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // Nếu tìm thấy vị trí hiện tại -> Làm sáng Menu tương ứng
     if (currentId) {
+      if (currentId !== previousId && !isNavClicking) {
+        wakeUpSidebar();
+      }
+      previousId = currentId;
+
       navLinks.forEach(link => {
         link.classList.remove("active");
         if (link.getAttribute("data-target") === currentId) {
@@ -5725,13 +5766,30 @@ document.addEventListener("DOMContentLoaded", () => {
   navLinks.forEach(link => {
     link.addEventListener('click', e => {
       e.preventDefault();
+      
       const liveSection = document.getElementById(link.getAttribute("data-target"));
-      if(liveSection) {
+      if (liveSection) {
+        // Bật khoá click, để ngăn onScroll vô tình gọi wakeUpSidebar dở dang
+        isNavClicking = true;
+        
         liveSection.scrollIntoView({behavior: 'smooth'});
         
         // Tự động Add màu luôn khi bấm để người dùng thấy phản hồi ngay lập tức
         navLinks.forEach(l => l.classList.remove("active"));
         link.classList.add("active");
+        
+        // Đánh thức + làm mới chu kì tàng hình 3 giây khi cố ý nhấn
+        wakeUpSidebar();
+        
+        // Cập nhật vị trí tránh lộn xộn
+        previousId = link.getAttribute("data-target");
+        
+        // Giải phóng khóa sau 1 giây (đủ thời gian chạy scrollIntoView xong) 
+        // và tự động trigger lại onScroll để quét chốt lại phần tử hiện tại
+        setTimeout(() => { 
+            isNavClicking = false; 
+            onScroll(); 
+        }, 1000);
       }
     });
   });
@@ -5740,7 +5798,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // 2️⃣ Tính năng 'TÀNG HÌNH' trên điện thoại
   // ==========================================
   let idleTimeout;
-  const IDLE_TIME = 5000; // Đếm 5 giây = 5000ms
+  const IDLE_TIME = 3000; // Đếm 3 giây = 3000ms
 
   function hideSidebar() {
     // Chỉ kích hoạt chức năng ẩn trên điện thoại theo kích thước màn hình
@@ -5750,8 +5808,10 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function wakeUpSidebar() {
-    sidebar.classList.remove("is-hidden"); // Xóa mờ (Hiển thị đầy đủ chữ)
-    resetDesktopTimer();
+    if (window.innerWidth <= 768) {
+      sidebar.classList.remove("is-hidden"); // Xóa mờ (Hiển thị đầy đủ chữ)
+      resetDesktopTimer();
+    }
   }
 
   function resetDesktopTimer() {
@@ -5759,13 +5819,25 @@ document.addEventListener("DOMContentLoaded", () => {
     idleTimeout = setTimeout(hideSidebar, IDLE_TIME);
   }
 
-  // Bắt các sự kiện thao tác của người dùng trên trang
-  window.addEventListener("scroll", wakeUpSidebar);
-  window.addEventListener("touchstart", wakeUpSidebar);
-  window.addEventListener("mousemove", wakeUpSidebar); // Dành cho PC thao tác cửa sổ giả lập Mobile
-
-  // Kích hoạt ngay khi tải trang xong
-  resetDesktopTimer();
+  // ⚡ Cơ chế đánh thức trên Điện thoại bảo mật bằng Click Capture
+  // Nhờ thuộc tính CSS cursor: pointer, toàn bộ sự kiện chạm được Safari gom thành click hoàn hảo
+  // Giúp người dùng vuốt trượt xung quanh không bị dính chấu lỗi!
+  sidebar.addEventListener('click', (e) => {
+    if (window.innerWidth <= 768) {
+      if (sidebar.classList.contains("is-hidden")) {
+        // Nếu đang tàng hình, nhấp 1 phát -> BẬT LÊN và VÔ HIỆU click
+        e.preventDefault();
+        e.stopPropagation();
+        wakeUpSidebar();
+      } else {
+        // Nếu đã hiện, được quyền click để cuộn thoải mái, làm mới timeout 3s
+        wakeUpSidebar();
+      }
+    }
+  }, true);
+  
+  // Kích hoạt chu trình tàng hình ngay khi tải trang xong
+  wakeUpSidebar();
 });
 </script>
 
